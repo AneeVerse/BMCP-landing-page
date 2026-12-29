@@ -3,8 +3,8 @@ import "./globals.css";
 import TidioChat from "../components/TidioChat";
 
 export const metadata = {
-  title: "Book Corporate Party Venues in 30 Minutes | Free for HR Teams",
-  description: "Planning a corporate party? Submit one enquiry and get 3–5 curated venue options with pricing in 30 minutes. Free for HR and Admin teams. No cold calls.",
+  title: "Get 5 Corporate Party Venue Quotes in 30 Minutes | BookMyCorporateParty",
+  description: "Planning a corporate party? Tell us your city, guest count, and event type to get 5 venue quotes with pricing on WhatsApp in 30 minutes. Free for HR teams.",
   icons: {
     icon: "/icon.png",
     shortcut: "/favicon.ico",

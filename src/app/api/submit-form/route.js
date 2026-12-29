@@ -51,14 +51,19 @@ function venueDetailsLines(p) {
   if (p.isPartial) {
     return [
       'Lead Status: Partial Lead Capture (Contact captured, details pending)',
-      ...(p.occasion ? [`Occasion: ${p.occasion}`] : []),
+      ...(p.occasion || p.eventType ? [`Event Type: ${p.occasion || p.eventType}`] : []),
+      ...(p.city ? [`City: ${p.city}`] : []),
+      ...(p.guests ? [`Guests: ${p.guests}`] : []),
+      ...(p.companyName ? [`Company: ${p.companyName}`] : []),
     ];
   }
-  if (p.occasion) {
+  if (p.occasion || p.eventType) {
     return [
-      `Occasion: ${p.occasion}`,
+      `Event Type: ${p.occasion || p.eventType}`,
+      ...(p.city ? [`City: ${p.city}`] : []),
+      ...(p.guests || p.noOfPeople ? [`Guests: ${p.guests || p.noOfPeople}`] : []),
+      ...(p.companyName ? [`Company: ${p.companyName}`] : []),
       ...(p.date ? [`Date: ${p.date}`] : []),
-      ...(p.noOfPeople ? [`No. of People: ${p.noOfPeople}`] : []),
     ];
   }
   const t = p.formType;
@@ -115,10 +120,11 @@ function venueDetailsHtml(p) {
 
 async function pushToOdoo(p, subdomainSource) {
   try {
-    const venueLabel = p.occasion || VENUE_LABEL[p.formType] || p.event || 'Venue Enquiry';
+    const venueLabel = p.occasion || p.eventType || VENUE_LABEL[p.formType] || p.event || 'Venue Enquiry';
     const uid = await xmlRpc('/xmlrpc/2/common', 'authenticate', [ODOO_DB, ODOO_USERNAME, ODOO_API_KEY, {}]);
     if (!uid) return;
-    const leadName = `[${subdomainSource}] ${venueLabel} — ${p.city || 'Mumbai'}${p.isPartial ? ' (Partial Capture)' : ''}`;
+    const guestTag = p.guests || p.noOfPeople ? ` (${p.guests || p.noOfPeople} guests)` : '';
+    const leadName = `[${subdomainSource}] ${venueLabel} — ${p.city || 'Mumbai'}${guestTag}${p.isPartial ? ' (Partial Capture)' : ''}`;
     const utmLines = [];
     if (p.utmSource)   utmLines.push(`UTM Source: ${p.utmSource}`);
     if (p.utmMedium)   utmLines.push(`UTM Medium: ${p.utmMedium}`);
@@ -128,17 +134,21 @@ async function pushToOdoo(p, subdomainSource) {
     if (p.gclid)       utmLines.push(`GCLID: ${p.gclid}`);
 
     const notes = [
+      `Name: ${p.name}`,
+      ...(p.companyName ? [`Company: ${p.companyName}`] : []),
       `Phone: ${p.phone}`,
       `Email: ${p.email || '—'}`,
       `Source (Heard via): ${p.source || '—'}`,
       `Domain Source: ${subdomainSource}`,
-      `Venue Type: ${venueLabel}`,
+      `Event / Venue Type: ${venueLabel}`,
+      ...(p.city ? [`City: ${p.city}`] : []),
+      ...(p.guests ? [`Guests: ${p.guests}`] : []),
       `Lead Type: ${p.isPartial ? 'Partial capture' : 'Complete lead'}`,
       ...venueDetailsLines(p),
       ...(utmLines.length ? ['--- Ad Tracking ---', ...utmLines] : []),
       `WhatsApp Updates: ${p.whatsapp ? 'Yes' : 'No'}`,
       `User Location: ${p.userLocation || 'Unknown'}`,
-      `Submitted via: Website Form`,
+      `Submitted via: Website 2-Step Form`,
     ].join('\n');
 
     const leadFields = {
@@ -149,6 +159,7 @@ async function pushToOdoo(p, subdomainSource) {
       city: p.city || 'Mumbai',
       type: 'opportunity',
     };
+    if (p.companyName) leadFields.partner_name = p.companyName;
     if (p.email) leadFields.email_from = p.email;
 
     await xmlRpc('/xmlrpc/2/object', 'execute_kw', [
@@ -189,11 +200,14 @@ export async function POST(req) {
     const payload = await req.json();
     const {
       name,
+      companyName,
       phone,
       email,
       source,
       formType,
       occasion,
+      eventType,
+      guests,
       event,
       city,
       date,
@@ -210,6 +224,7 @@ export async function POST(req) {
       isPartial,
     } = payload;
 
+    const normalizedEvent = occasion || eventType || event;
     const hasUtm = !!(utmSource || utmMedium || utmCampaign || gclid);
 
     if (!name || !phone) {
@@ -224,15 +239,15 @@ export async function POST(req) {
         { status: 400 }
       );
     }
-    if (!occasion && !formType && !event) {
+    if (!normalizedEvent && !formType) {
       return Response.json(
         { error: 'Occasion or venue type is required.' },
         { status: 400 }
       );
     }
 
-    const isWaInquiry = !isPartial && !!(payload.isWaInquiry || (!formType && !occasion && (event === 'WhatsApp Inquiry' || !email)));
-    const venueLabel = occasion || VENUE_LABEL[formType] || event || 'Corporate Party Enquiry';
+    const isWaInquiry = !isPartial && !!(payload.isWaInquiry || (!formType && !occasion && !eventType && event === 'WhatsApp Inquiry'));
+    const venueLabel = occasion || eventType || VENUE_LABEL[formType] || event || 'Corporate Party Enquiry';
     const indianTime = getIndianTime();
     const statusSuffix = isPartial ? ' (Partial Lead)' : '';
 
@@ -333,8 +348,9 @@ export async function POST(req) {
             </div>
             <h3 style="color: #80281F; margin: 0 0 16px; font-size: 16px; border-bottom: 1px solid #eee; padding-bottom: 10px;">Contact Details</h3>
             <p style="margin: 0 0 8px;"><strong>Name:</strong> ${name}</p>
+            ${companyName ? `<p style="margin: 0 0 8px;"><strong>Company:</strong> ${companyName}</p>` : ''}
             <p style="margin: 0 0 8px;"><strong>WhatsApp Number:</strong> ${phone}</p>
-            <p style="margin: 0 0 8px;"><strong>Email:</strong> ${email || '—'}</p>
+            ${email ? `<p style="margin: 0 0 8px;"><strong>Email:</strong> ${email}</p>` : ''}
             <p style="margin: 0 0 8px;"><strong>Heard About Us Via:</strong> ${source || '—'}</p>
             <p style="margin: 0 0 8px;"><strong>Domain Source:</strong> ${subdomainSource}</p>
             <p style="margin: 0 0 8px;"><strong>WhatsApp Updates:</strong> ${whatsapp ? 'Yes' : 'No'}</p>
@@ -381,14 +397,16 @@ export async function POST(req) {
       console.warn('[Submit Form API] ⚠️ Email transport failed (SMTP keys likely missing in .env):', mailError.message);
     }
 
-    // 2. Push to Odoo CRM (fire-and-forget)
-    pushToOdoo(payload, subdomainSource);
+    // 2. Push to Odoo CRM (awaited safely so serverless functions don't drop it)
+    await pushToOdoo(payload, subdomainSource);
 
     // 3. Send to Google Sheets
     await sendToGoogleSheets(
       {
-        formType: (payload.occasion || venueLabel) + statusSuffix,
-        occasion: payload.occasion || '',
+        formType: (occasion || eventType || venueLabel) + statusSuffix,
+        occasion: occasion || eventType || '',
+        companyName: companyName || '',
+        guests: guests || payload.noOfPeople || '',
         name,
         phone,
         email: email || '',
@@ -401,13 +419,13 @@ export async function POST(req) {
         // Individual venue-specific keys (Apps Script can pick whichever it needs)
         checkInDate: payload.checkInDate || '',
         checkOutDate: payload.checkOutDate || '',
-        totalPax: payload.totalPax || '',
+        totalPax: payload.totalPax || guests || '',
         totalKids: payload.totalKids || '',
         kidsAge: payload.kidsAge || '',
         food: payload.food || '',
         pricingAccepted: payload.pricingAccepted ? 'Yes' : 'No',
-        noOfPeople: payload.noOfPeople || '',
-        location: payload.location || '',
+        noOfPeople: payload.noOfPeople || guests || '',
+        location: payload.location || city || '',
         budgetOnlyFood: payload.budgetOnlyFood || '',
         budgetWithDrinks: payload.budgetWithDrinks || '',
         typeOfMeal: payload.typeOfMeal || '',
@@ -425,9 +443,9 @@ export async function POST(req) {
         utmContent:  utmContent  || '',
         gclid:       gclid       || '',
         submittedAt: indianTime,
-        pageSource: `${subdomainSource} - ${payload.occasion ? (isPartial ? 'Hero Form (Partial Lead)' : 'Hero Form (Occasion)') : formType ? (isPartial ? 'Hero Form (Partial Step 1)' : 'Hero Form (Dynamic)') : 'WhatsApp Popup'}`,
+        pageSource: `${subdomainSource} - ${eventType ? (isPartial ? '2-Step Form (Partial Lead)' : '2-Step Form') : occasion ? (isPartial ? 'Hero Form (Partial Lead)' : 'Hero Form (Occasion)') : formType ? (isPartial ? 'Hero Form (Partial Step 1)' : 'Hero Form (Dynamic)') : 'WhatsApp Popup'}`,
       },
-      payload.occasion ? `${payload.occasion} enquiry` : formType ? `${formType} enquiry` : 'wa popup enquiry'
+      normalizedEvent ? `${normalizedEvent} enquiry` : formType ? `${formType} enquiry` : 'wa popup enquiry'
     );
 
     return Response.json({ success: true, message: 'Enquiry submitted! We will contact you within 30 minutes.' });

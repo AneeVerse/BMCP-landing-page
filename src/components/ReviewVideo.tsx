@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Play, X } from "lucide-react";
+import { WA } from "../lib/whatsapp";
 
 interface VideoCard {
   id: number;
@@ -768,7 +769,7 @@ export default function ReviewVideo() {
                   <button 
                     onClick={() => {
                       handleCloseModal();
-                      window.open("https://wa.me/917304672801", "_blank");
+                      window.open(WA, "_blank");
                     }}
                     className="modal-cta-btn"
                   >
